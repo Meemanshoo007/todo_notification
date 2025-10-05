@@ -1,25 +1,18 @@
 import express from "express";
-import fs from "fs";
 import fetch from "node-fetch";
 import { google } from "googleapis";
 import cors from "cors";
-
+import 'dotenv/config';
 const app = express();
 app.use(express.json());
 app.use(cors());
-const path = "./service-account.json";
-let serviceAccount;
-try {
-  serviceAccount = JSON.parse(fs.readFileSync(path, "utf-8"));
-} catch (error) {
-  // console.error("Error loading service-account.json:", error.message);
-  process.exit(1);
-}
 
-async function getAccessToken() {
+async function getAccessToken(private_key,client_email) {
+ 
+    
   const jwtClient = new google.auth.JWT({
-    key: serviceAccount.private_key,
-    email: serviceAccount.client_email,
+    key: private_key,
+    email: client_email,
     scopes: ["https://www.googleapis.com/auth/firebase.messaging"],
   });
 
@@ -37,16 +30,26 @@ app.post("/send-notification", async (req, res) => {
   try {
     const { fcmToken, title, body, screen } = req.body;
 
+
+     const {
+      FIREBASE_PROJECT_ID,
+      FIREBASE_CLIENT_EMAIL,
+      FIREBASE_PRIVATE_KEY,
+    } = process.env;
+
+    
+
+
     if (!fcmToken || !title || !body) {
       return res
         .status(400)
         .json({ error: "Missing fcmToken, title, or body in request." });
     }
-
-    const accessToken = await getAccessToken();
+ const fixedPrivateKey = FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n');
+    const accessToken = await getAccessToken(fixedPrivateKey,FIREBASE_CLIENT_EMAIL);
 
     const response = await fetch(
-      `https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`,
+      `https://fcm.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/messages:send`,
       {
         method: "POST",
         headers: {
@@ -67,7 +70,7 @@ app.post("/send-notification", async (req, res) => {
 
     // Check for explicit FCM errors in the response body
     if (response.status !== 200) {
-    //   console.error("FCM API Error:", data);
+      console.error("FCM API Error:", data);
       return res
         .status(response.status)
         .json({ error: "FCM API Error", details: data });
